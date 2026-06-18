@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Érettségi Elnöki Időpont-rögzítő</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .highlight-row {
+            animation: pulse-border 2s infinite;
+        }
+        @keyframes pulse-border {
+            0% { @apply ring-2 ring-amber-400 bg-amber-50; }
+            50% { @apply ring-2 ring-amber-200 bg-amber-100; }
+            100% { @apply ring-2 ring-amber-400 bg-amber-50; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-24">
+
+    <header class="bg-gradient-to-r shadow-md bg-slate-900 text-white sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-blue-600 rounded-lg shadow-inner">
+                    <i class="ti ti-school text-2xl text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Érettségi Elnöki Asszisztens</h1>
+                    <p class="text-xs text-slate-400 font-medium">Interaktív Vizsgaidőpont-rögzítő</p>
+                </div>
+            </div>
+            
+            <div class="relative w-full sm:w-64 md:w-80">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                    <i class="ti ti-search text-base"></i>
+                </span>
+                <input type="text" id="searchInput" oninput="handleSearch()" autocomplete="off"
+                    class="w-full pl-9 pr-4 py-2 bg-slate-800 text-white placeholder-slate-400 text-sm rounded-lg border border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" 
+                    placeholder="Keresés névre vagy tantárgyra...">
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                <label class="flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg cursor-pointer transition shadow-sm">
+                    <i class="ti ti-file-upload text-base"></i>
+                    <span>Táblázat Feltöltése (.xlsx / .csv)</span>
+                    <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="importFile(event)">
+                </label>
+                
+                <button onclick="exportToExcel()" 
+                    class="flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg transition shadow-sm">
+                    <i class="ti ti-download text-base"></i>
+                    <span>Módosított Mentése (.xlsx)</span>
+                </button>
+            </div>
+            
+            <div class="text-xs text-slate-500 flex items-center space-x-2 w-full sm:w-auto justify-end">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>Rögzítési formátum: <strong class="font-mono bg-slate-100 p-1 rounded">ÓÓ:PP</strong></span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-left">
+                    <thead class="bg-slate-50 border-b border-slate-200">
+                        <tr>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">Tanuló Neve</th>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">Tantárgy</th>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider text-center w-24">Tételszám</th>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Tétel Húzása</th>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Feleletét Megkezdte</th>
+                            <th class="px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Feleletét Befejezte</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-200 bg-white">
+                        <tr>
+                            <td colspan="6" class="px-6 py-16 text-center text-slate-400">
+                                <div class="flex flex-col items-center justify-center space-y-3">
+                                    <i class="ti ti-table-import text-5xl text-slate-300"></i>
+                                    <p class="text-base font-medium text-slate-600">Nincs betöltött adat</p>
+                                    <p class="text-xs max-w-sm">Kattintson a fenti feltöltés gombra a KIR/Kréta vagy saját formátumú névsor betöltéséhez.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-900 text-slate-300 text-xs px-6 py-3.5 fixed bottom-0 left-0 right-0 flex flex-col sm:flex-row justify-between items-center z-50 gap-2 border-t border-slate-800 shadow-xl">
+        <div class="flex items-center space-x-2 w-full sm:w-auto justify-start">
+            <span class="font-semibold text-slate-500">Utolsó művelet:</span>
+            <span id="statusMessage" class="text-slate-100 font-medium bg-slate-800 px-2 py-0.5 rounded transition-all duration-300">Rendszer készenlétben.</span>
+        </div>
+        <div class="flex items-center space-x-2 w-full sm:w-auto justify-end">
+            <span class="font-semibold text-slate-500">Betöltött állomány:</span>
+            <span id="statusFileName" class="text-amber-400 font-mono bg-slate-800 px-2 py-0.5 rounded">Nincs fájl kiválasztva</span>
+        </div>
+    </footer>
+
+    <script>
+        let students = [];
+        let highlightedRowIndex = -1;
+        let activeFileName = '';
+
+        // Névvariációk az automatikus oszlopfelismeréshez
+        const columnMappings = {
+            name: ['név', 'tanuló', 'diák', 'name', 'tanulo', 'vizsgázó', 'vizsgazo'],
+            subject: ['tantárgy', 'tárgy', 'subject', 'tantargy', 'targy', 'vizsgatárgy'],
+            topicNum: ['tételszám', 'tétel', 'topic', 'tetelszam', 'tetel', 'húzott', 'huzott'],
+            drawTime: ['húzás', 'huzas', 'húzás ideje', 'felkészülés kezdete', 'draw'],
+            startTime: ['feleletét megkezdte', 'megkezdte', 'kezdés', 'kezd', 'start', 'felelet kezdete'],
+            finishTime: ['feleletét befejezte', 'befejezte', 'vége', 'vege', 'finish', 'end', 'felelet vége']
+        };
+
+        // Fájlbeolvasás kezelése
+        function importFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            activeFileName = file.name;
+            document.getElementById('statusFileName').textContent = activeFileName;
+            
+            // Teljes adattörlés új fájl érkezésekor
+            students = [];
+            highlightedRowIndex = -1;
+            document.getElementById('searchInput').value = '';
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                    if (jsonData.length === 0) {
+                        showStatus("A feltöltött fájl nem tartalmaz adatokat!", "text-red-400");
+                        return;
+                    }
+
+                    // Intelligens oszlopbeazonosítás
+                    const firstRow = jsonData[0];
+                    const keys = Object.keys(firstRow);
+
+                    const matchedKeys = {
+                        name: findBestMatch(keys, columnMappings.name) || keys[0],
+                        subject: findBestMatch(keys, columnMappings.subject) || keys[1],
+                        topicNum: findBestMatch(keys, columnMappings.topicNum),
+                        drawTime: findBestMatch(keys, columnMappings.drawTime),
+                        startTime: findBestMatch(keys, columnMappings.startTime),
+                        finishTime: findBestMatch(keys, columnMappings.finishTime)
+                    };
+
+                    // Adatstruktúra felépítése
+                    students = jsonData.map((row, idx) => ({
+                        id: idx,
+                        name: row[matchedKeys.name] || '',
+                        subject: row[matchedKeys.subject] || '',
+                        topicNum: matchedKeys.topicNum ? row[matchedKeys.topicNum] : '',
+                        drawTime: matchedKeys.drawTime ? row[matchedKeys.drawTime] : '',
+                        startTime: matchedKeys.startTime ? row[matchedKeys.startTime] : '',
+                        finishTime: matchedKeys.finishTime ? row[matchedKeys.finishTime] : ''
+                    }));
+
+                    renderTable();
+                    showStatus(`Sikeresen betöltve: ${students.length} sor. Oszlopok felismerve.`);
+                } catch (error) {
+                    console.error(error);
+                    showStatus("Hiba történt a fájl feldolgozása során!", "text-red-400");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            // Input reset, hogy ugyanazt a fájlt újra be lehessen tölteni ha szükséges
+            event.target.value = '';
+        }
+
+        // Fuzzy oszlopnév egyezés keresése
+        function findBestMatch(availableKeys, variants) {
+            for (let variant of variants) {
+                const found = availableKeys.find(k => k.toLowerCase().trim().includes(variant.toLowerCase()));
+                if (found) return found;
+            }
+            return null;
+        }
+
+        // Aktuális idő lekérése ÓÓ:PP formátumban
+        function getCurrentTime() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            return `${hours}:${minutes}`;
+        }
+
+        // Globális sorrendben esedékes gomb meghatározása
+        function getNextActionTarget() {
+            for (let i = 0; i < students.length; i++) {
+                const s = students[i];
+                if (!s.drawTime) return { index: i, field: 'drawTime' };
+                if (!s.startTime) return { index: i, field: 'startTime' };
+                if (!s.finishTime) return { index: i, field: 'finishTime' };
+            }
+            return { index: -1, field: '' };
+        }
+
+        // Időpont rögzítése kattintásra
+        function stampTime(index, field) {
+            const time = getCurrentTime();
+            students[index][field] = time;
+            
+            let label = field === 'drawTime' ? 'Tétel húzás' : field === 'startTime' ? 'Felelet kezdete' : 'Felelet vége';
+            showStatus(`Időpont rögzítve: ${students[index].name} - ${label} (${time})`);
+            renderTable();
+        }
+
+        // Kaszkádolt törlési logika (Visszafelé ható)
+        function clearTime(index, field) {
+            const s = students[index];
+            if (field === 'finishTime') {
+                s.finishTime = '';
+                showStatus(`Törölve: ${s.name} - Felelet vége`);
+            } else if (field === 'startTime') {
+                s.startTime = '';
+                s.finishTime = ''; // Kaszkád
+                showStatus(`Törölve: ${s.name} - Felelet kezdete és vége`);
+            } else if (field === 'drawTime') {
+                s.drawTime = '';
+                s.startTime = '';   // Kaszkád
+                s.finishTime = '';  // Kaszkád
+                showStatus(`Törölve: ${s.name} - Minden időbélyeg`);
+            }
+            renderTable();
+        }
+
+        // Tételszám manuális módosítása inline inputból
+        function updateTopicNum(index, value) {
+            students[index].topicNum = value;
+        }
+
+        // Státuszüzenetek kiírása vizuális megerősítéssel
+        function showStatus(text, colorClass = "text-emerald-400") {
+            const el = document.getElementById('statusMessage');
+            el.textContent = text;
+            el.className = `ml-2 font-medium bg-slate-800 px-2 py-0.5 rounded transition-all duration-150 scale-105 ${colorClass}`;
+            setTimeout(() => {
+                el.className = "ml-2 text-slate-100 font-medium bg-slate-800 px-2 py-0.5 rounded transition-all duration-300";
+            }, 400);
+        }
+
+        // Interaktív Keresés és Odagördülés
+        function handleSearch() {
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            if (!query) {
+                highlightedRowIndex = -1;
+                renderTable();
+                return;
+            }
+
+            const index = students.findIndex(s => 
+                s.name.toLowerCase().includes(query) || 
+                s.subject.toLowerCase().includes(query)
+            );
+
+            if (index !== -1) {
+                highlightedRowIndex = index;
+                renderTable();
+                
+                // Finom görgetés a talált elemhez egy minimális késleltetéssel a renderelés miatt
+                setTimeout(() => {
+                    const rowElement = document.getElementById(`row-${index}`);
+                    if (rowElement) {
+                        rowElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }, 40);
+            } else {
+                highlightedRowIndex = -1;
+                renderTable();
+            }
+        }
+
+        // HTML Táblázat dinamikus újrarenderelése
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (students.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="px-6 py-16 text-center text-slate-400">
+                            <div class="flex flex-col items-center justify-center space-y-3">
+                                <i class="ti ti-table-import text-5xl text-slate-300"></i>
+                                <p class="text-base font-medium text-slate-600">Nincs betöltött adat</p>
+                                <p class="text-xs max-w-sm">Kattintson a fenti feltöltés gombra a KIR/Kréta névsor betöltéséhez.</p>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            const nextAction = getNextActionTarget();
+
+            students.forEach((s, idx) => {
+                const isSearched = (idx === highlightedRowIndex);
+                const tr = document.createElement('tr');
+                tr.id = `row-${idx}`;
+                tr.className = `border-b border-slate-200 transition-all duration-200 ${isSearched ? 'highlight-row' : 'hover:bg-slate-50/80'}`;
+
+                // Cellák generálása
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-900">${s.name || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-600">${s.subject || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-center">
+                        <input type="text" value="${s.topicNum || ''}" oninput="updateTopicNum(${idx}, this.value)" 
+                            class="w-16 text-center font-mono text-sm border border-slate-300 rounded p-1 focus:ring-2 focus:ring-blue-500 focus:outline-none transition bg-slate-50" placeholder="-">
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-center">${generateButtonMarkup(idx, 'drawTime', s.drawTime, true, nextAction)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-center">${generateButtonMarkup(idx, 'startTime', s.startTime, !!s.drawTime, nextAction)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-center">${generateButtonMarkup(idx, 'finishTime', s.finishTime, !!s.startTime, nextAction)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Intelligens Gomb-generáló alrendszer a kért stílusokkal
+        function generateButtonMarkup(index, field, value, isAccessible, nextAction) {
+            if (value) {
+                // Ha már van rögzített érték: Kijelzés és törlő (X) gomb
+                return `
+                    <div class="inline-flex items-center space-x-1.5 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-lg shadow-sm">
+                        <span class="font-mono font-bold text-slate-800 text-sm">${value}</span>
+                        <button onclick="clearTime(${index}, '${field}')" class="text-slate-400 hover:text-red-500 rounded p-0.5 transition" title="Törlés">
+                            <i class="ti ti-x text-sm font-bold"></i>
+                        </button>
+                    </div>
+                `;
+            }
+
+            if (!isAccessible) {
+                // Ha még nem aktív az üzleti logika szerint (pl. felelet indítása tétel nélkül)
+                return `
+                    <button disabled class="inline-flex items-center space-x-1 px-3 py-1.5 bg-slate-100 text-slate-400 text-xs font-medium rounded-lg border border-slate-200 cursor-not-allowed opacity-60">
+                        <i class="ti ti-lock text-xs"></i>
+                        <span>Rögzít</span>
+                    </button>
+                `;
+            }
+
+            // Ha aktív és kitölthető
+            const isNext = (nextAction.index === index && nextAction.field === field);
+            if (isNext) {
+                // A "KÖVETKEZŐ" gomb kiemelt jelvénnyel
+                return `
+                    <button onclick="stampTime(${index}, '${field}')" 
+                        class="inline-flex items-center space-x-1 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg shadow-sm border border-amber-600 transition duration-150 transform hover:scale-105 active:scale-95">
+                        <span class="bg-white text-amber-600 px-1 py-0.2 rounded text-[9px] uppercase tracking-wide mr-0.5 shadow-xs">Következő</span>
+                        <i class="ti ti-clock-play text-xs"></i>
+                        <span>Időpont</span>
+                    </button>
+                `;
+            } else {
+                // Sima aktív gomb halvány kék színben
+                return `
+                    <button onclick="stampTime(${index}, '${field}')" 
+                        class="inline-flex items-center space-x-1 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition duration-150">
+                        <i class="ti ti-clock text-xs"></i>
+                        <span>Időpont</span>
+                    </button>
+                `;
+            }
+        }
+
+        // Exportálás kész Excel (.xlsx) fájlba
+        function exportToExcel() {
+            if (students.length === 0) {
+                showStatus("Nincs exportálható adat!", "text-amber-400");
+                return;
+            }
+
+            // Adatok visszaforgatása az elvárt magyar oszlopnevekkel
+            const exportRows = students.map(s => ({
+                'Név': s.name,
+                'Tantárgy': s.subject,
+                'Tételszám': s.topicNum,
+                'Tétel húzása': s.drawTime,
+                'Feleletét megkezdte': s.startTime,
+                'Feleletét befejezte': s.finishTime
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(exportRows);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Érettségi Időpontok");
+            
+            // Fájlnév képzése az eredeti alapján vagy alapértelmezetten
+            const nameToSave = activeFileName ? `szerkesztett_${activeFileName.replace(/\.[^/.]+$/, "")}.xlsx` : 'erettsegi_idopontok.xlsx';
+            XLSX.writeFile(workbook, nameToSave);
+            showStatus("Táblázat letöltve!");
+        }
+    </script>
+</body>
+</html>
